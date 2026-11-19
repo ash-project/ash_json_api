@@ -286,4 +286,26 @@ defmodule Test.Acceptance.IndexTest do
     |> get("/posts", status: 200)
     |> assert_data_equals([])
   end
+
+  test "JSON Schema omits non-field calculations from response attributes" do
+    schema = AshJsonApi.JsonSchema.generate([Domain])
+    attributes = schema["definitions"]["post"]["properties"]["attributes"]["properties"]
+
+    assert Map.has_key?(attributes, "name")
+    refute Map.has_key?(attributes, "non_field_calc")
+
+    assert Enum.any?(AshJsonApi.JsonSchema.sortable_fields(Post), fn field ->
+             field.name == :non_field_calc
+           end)
+  end
+
+  test "OpenAPI omits non-field calculations from response attributes" do
+    schemas = AshJsonApi.OpenApi.schemas(Domain)
+    attributes = schemas["post"].properties.attributes.properties
+
+    assert Map.has_key?(attributes, "name")
+    refute Map.has_key?(attributes, "non_field_calc")
+
+    assert Map.has_key?(schemas["post-filter"].properties, "non_field_calc")
+  end
 end

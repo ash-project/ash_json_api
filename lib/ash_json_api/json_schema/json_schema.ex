@@ -292,6 +292,7 @@ defmodule AshJsonApi.JsonSchema do
     resource
     |> Ash.Resource.Info.public_attributes()
     |> Enum.concat(Ash.Resource.Info.public_calculations(resource))
+    |> Enum.reject(&match?(%Ash.Resource.Calculation{field?: false}, &1))
     |> Enum.concat(
       Ash.Resource.Info.public_aggregates(resource)
       |> set_aggregate_constraints(resource)
