@@ -146,6 +146,7 @@ defmodule Test.Acceptance.OpenApiTest do
     json_api do
       type("author-no-filter")
       derive_filter? false
+      derive_sort? false
 
       routes do
         base("/authors_no_filter")
@@ -265,7 +266,7 @@ defmodule Test.Acceptance.OpenApiTest do
 
       routes do
         base("/profiles")
-        get(:read, default_fields: [:bio])
+        get(:read, default_fields: [:bio, :name, :initials])
       end
     end
 
@@ -276,6 +277,13 @@ defmodule Test.Acceptance.OpenApiTest do
     attributes do
       uuid_primary_key(:id, public?: true)
       attribute(:bio, :struct, public?: true, constraints: [instance_of: Bio])
+      attribute(:name, :string, allow_nil?: false, public?: true)
+      attribute(:handle, :string, allow_nil?: false, public?: true)
+    end
+
+    calculations do
+      calculate(:initials, :string, expr(name), allow_nil?: false, public?: true)
+      calculate(:display_name, :string, expr(name), allow_nil?: false, public?: true)
     end
   end
 
@@ -813,10 +821,10 @@ defmodule Test.Acceptance.OpenApiTest do
              }
 
       %Operation{} = operation = api_spec.paths["/authors/no_filter"].get
-      refute Enum.any?(operation.parameters, &(&1.name == :filter))
+      refute Enum.any?(operation.parameters, &(&1.name == "filter"))
 
       %Operation{} = operation = api_spec.paths["/authors_no_filter"].get
-      refute Enum.any?(operation.parameters, &(&1.name == :filter))
+      refute Enum.any?(operation.parameters, &(&1.name == "filter"))
     end
 
     test "filter schema type uses :object when use_deep_object_for_filter_type? config is false" do
@@ -854,7 +862,15 @@ defmodule Test.Acceptance.OpenApiTest do
                "^(id|-id|\\+\\+id|--id|name|-name|\\+\\+name|--name|hidden|-hidden|\\+\\+hidden|--hidden|email|-email|\\+\\+email|--email|author_id|-author_id|\\+\\+author_id|--author_id|name_twice|-name_twice|\\+\\+name_twice|--name_twice|count_of_tags|-count_of_tags|\\+\\+count_of_tags|--count_of_tags)(,(id|-id|\\+\\+id|--id|name|-name|\\+\\+name|--name|hidden|-hidden|\\+\\+hidden|--hidden|email|-email|\\+\\+email|--email|author_id|-author_id|\\+\\+author_id|--author_id|name_twice|-name_twice|\\+\\+name_twice|--name_twice|count_of_tags|-count_of_tags|\\+\\+count_of_tags|--count_of_tags))*$"
 
       %Operation{} = operation = api_spec.paths["/authors/no_filter"].get
-      refute Enum.any?(operation.parameters, &(&1.name == :sort))
+      refute Enum.any?(operation.parameters, &(&1.name == "sort"))
+    end
+
+    test "a resource with derive_sort? false documents no sort parameter",
+         %{open_api_spec: %OpenApi{} = api_spec} do
+      refute AshJsonApi.Resource.Info.derive_sort?(AuthorNoFilter)
+
+      %Operation{} = operation = api_spec.paths["/authors_no_filter"].get
+      refute Enum.any?(operation.parameters, &(&1.name == "sort"))
     end
 
     test "page parameter", %{open_api_spec: %OpenApi{} = api_spec} do
@@ -1108,9 +1124,7 @@ defmodule Test.Acceptance.OpenApiTest do
                        ],
                        "description" => "Field included by default."
                      },
-                     "count_of_tags" => %{
-                       "anyOf" => [%Schema{type: :integer}, %{"type" => "null"}]
-                     }
+                     "count_of_tags" => %Schema{type: :integer}
                    },
                    additionalProperties: false,
                    description: "An attributes object for a post"
@@ -1162,6 +1176,33 @@ defmodule Test.Acceptance.OpenApiTest do
       schema = response.content["application/vnd.api+json"].schema
 
       assert %{"bio" => _} = schema.properties.data.properties.attributes.properties
+    end
+
+    test "a route with default_fields requires only the non-nil fields it returns by default",
+         %{open_api_spec: %OpenApi{} = api_spec} do
+      %Operation{} = operation = api_spec.paths["/profiles/{id}"].get
+      %Response{} = response = operation.responses[200]
+      schema = response.content["application/vnd.api+json"].schema
+      attributes = schema.properties.data.properties.attributes
+
+      assert Enum.sort(attributes.required) == ["initials", "name"]
+
+      # Absent unless requested with `fields[profile]`, but never null.
+      for key <- ["handle", "display_name", "initials"] do
+        assert %Schema{type: :string, nullable: nil} = attributes.properties[key]
+      end
+    end
+
+    test "the component schema requires the non-nil attributes returned by default",
+         %{open_api_spec: %OpenApi{} = api_spec} do
+      attributes = api_spec.components.schemas["profile"].properties.attributes
+
+      assert Enum.sort(attributes.required) == ["handle", "name"]
+
+      # Calculations are only present when requested, but are never null.
+      for key <- ["display_name", "initials"] do
+        assert %Schema{type: :string, nullable: nil} = attributes.properties[key]
+      end
     end
 
     test "id parameter", %{open_api_spec: %OpenApi{} = api_spec} do

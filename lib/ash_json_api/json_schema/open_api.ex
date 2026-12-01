@@ -429,22 +429,24 @@ if Code.ensure_loaded?(OpenApiSpex) do
           description: "An attributes object for a #{AshJsonApi.Resource.Info.type(resource)}",
           type: :object,
           properties: properties,
-          required: required_attributes(resource),
+          required: AshJsonApi.JsonSchema.required_fields(resource, fields),
           additionalProperties: false
         }
-        |> add_null_for_non_required()
+        |> add_null_for_nullable(AshJsonApi.JsonSchema.non_nil_fields(resource))
 
       {schema, acc}
     end
 
-    defp required_attributes(resource) do
-      resource
-      |> Ash.Resource.Info.public_attributes()
-      |> filter_shown_fields(resource)
-      |> Enum.reject(&(&1.allow_nil? || AshJsonApi.Resource.only_primary_key?(resource, &1.name)))
-      |> Enum.map(fn attr ->
-        AshJsonApi.Resource.Info.field_to_json_key(resource, attr.name)
-      end)
+    # The object schema of an embedded resource, or of a struct that is an
+    # instance of a resource. It holds the fields that resource returns by default.
+    defp embedded_resource_schema(resource, properties) do
+      %Schema{
+        type: :object,
+        additionalProperties: false,
+        properties: properties,
+        required: AshJsonApi.JsonSchema.required_fields(resource)
+      }
+      |> add_null_for_nullable(AshJsonApi.JsonSchema.non_nil_fields(resource))
     end
 
     @spec resource_attributes(
@@ -1020,14 +1022,7 @@ if Code.ensure_loaded?(OpenApiSpex) do
                 {properties, final_acc} =
                   resource_attributes(instance_of, nil, format, new_acc, false)
 
-                resource_schema =
-                  %Schema{
-                    type: :object,
-                    additionalProperties: false,
-                    properties: properties,
-                    required: required_attributes(instance_of)
-                  }
-                  |> add_null_for_non_required()
+                resource_schema = embedded_resource_schema(instance_of, properties)
 
                 # Add to schemas map
                 final_acc = %{
@@ -1055,14 +1050,7 @@ if Code.ensure_loaded?(OpenApiSpex) do
               {properties, final_acc} =
                 resource_attributes(instance_of, nil, format, new_acc, false)
 
-              schema =
-                %Schema{
-                  type: :object,
-                  additionalProperties: false,
-                  properties: properties,
-                  required: required_attributes(instance_of)
-                }
-                |> add_null_for_non_required()
+              schema = embedded_resource_schema(instance_of, properties)
 
               {schema, final_acc}
             end
@@ -1082,14 +1070,7 @@ if Code.ensure_loaded?(OpenApiSpex) do
         AshJsonApi.JsonSchema.embedded?(type) ->
           {properties, acc} = resource_attributes(type, nil, format, acc, false)
 
-          %Schema{
-            type: :object,
-            additionalProperties: false,
-            properties: properties,
-            required: required_attributes(type)
-          }
-          |> add_null_for_non_required()
-          |> then(&{&1, acc})
+          {embedded_resource_schema(type, properties), acc}
 
         function_exported?(type, :json_schema, 1) ->
           {type.json_schema(constraints), acc}
@@ -3528,10 +3509,15 @@ if Code.ensure_loaded?(OpenApiSpex) do
 
     defp add_null_for_non_required(%Schema{required: required} = schema)
          when is_list(required) do
+      add_null_for_nullable(schema, required)
+    end
+
+    # Makes every property whose key is not in `non_nil` nullable.
+    defp add_null_for_nullable(%Schema{} = schema, non_nil) do
       Map.update!(schema, :properties, fn
         properties when is_map(properties) ->
           Enum.reduce(properties, %{}, fn {key, value}, acc ->
-            if Enum.member?(required, key) do
+            if Enum.member?(non_nil, key) do
               Map.put(acc, key, value)
             else
               {description, value} =
