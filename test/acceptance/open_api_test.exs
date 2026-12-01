@@ -146,6 +146,7 @@ defmodule Test.Acceptance.OpenApiTest do
     json_api do
       type("author-no-filter")
       derive_filter? false
+      derive_sort? false
 
       routes do
         base("/authors_no_filter")
@@ -820,10 +821,10 @@ defmodule Test.Acceptance.OpenApiTest do
              }
 
       %Operation{} = operation = api_spec.paths["/authors/no_filter"].get
-      refute Enum.any?(operation.parameters, &(&1.name == :filter))
+      refute Enum.any?(operation.parameters, &(&1.name == "filter"))
 
       %Operation{} = operation = api_spec.paths["/authors_no_filter"].get
-      refute Enum.any?(operation.parameters, &(&1.name == :filter))
+      refute Enum.any?(operation.parameters, &(&1.name == "filter"))
     end
 
     test "filter schema type uses :object when use_deep_object_for_filter_type? config is false" do
@@ -861,7 +862,15 @@ defmodule Test.Acceptance.OpenApiTest do
                "^(id|-id|\\+\\+id|--id|name|-name|\\+\\+name|--name|hidden|-hidden|\\+\\+hidden|--hidden|email|-email|\\+\\+email|--email|author_id|-author_id|\\+\\+author_id|--author_id|name_twice|-name_twice|\\+\\+name_twice|--name_twice|count_of_tags|-count_of_tags|\\+\\+count_of_tags|--count_of_tags)(,(id|-id|\\+\\+id|--id|name|-name|\\+\\+name|--name|hidden|-hidden|\\+\\+hidden|--hidden|email|-email|\\+\\+email|--email|author_id|-author_id|\\+\\+author_id|--author_id|name_twice|-name_twice|\\+\\+name_twice|--name_twice|count_of_tags|-count_of_tags|\\+\\+count_of_tags|--count_of_tags))*$"
 
       %Operation{} = operation = api_spec.paths["/authors/no_filter"].get
-      refute Enum.any?(operation.parameters, &(&1.name == :sort))
+      refute Enum.any?(operation.parameters, &(&1.name == "sort"))
+    end
+
+    test "a resource with derive_sort? false documents no sort parameter",
+         %{open_api_spec: %OpenApi{} = api_spec} do
+      refute AshJsonApi.Resource.Info.derive_sort?(AuthorNoFilter)
+
+      %Operation{} = operation = api_spec.paths["/authors_no_filter"].get
+      refute Enum.any?(operation.parameters, &(&1.name == "sort"))
     end
 
     test "page parameter", %{open_api_spec: %OpenApi{} = api_spec} do

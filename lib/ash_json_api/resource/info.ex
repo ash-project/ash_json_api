@@ -16,7 +16,7 @@ defmodule AshJsonApi.Resource.Info do
   end
 
   def derive_sort?(resource) do
-    Extension.get_opt(resource, [:json_api], :derive_sort, true, false)
+    Extension.get_opt(resource, [:json_api], :derive_sort?, true, false)
   end
 
   def always_include_linkage(resource) do
