@@ -27,6 +27,28 @@ defmodule Test.Acceptance.GetTest do
     end
   end
 
+  defmodule CustomForbiddenError do
+    use Ash.Error.Exception
+
+    use Splode.Error,
+      fields: [],
+      class: :forbidden
+
+    def message(_), do: "ruh roh, forbidden"
+
+    defimpl AshJsonApi.ToJsonApiError do
+      def to_json_api_error(error) do
+        %AshJsonApi.Error{
+          id: Ash.UUID.generate(),
+          status_code: 403,
+          code: "custom_forbidden",
+          title: "Custom Forbidden",
+          detail: Exception.message(error)
+        }
+      end
+    end
+  end
+
   defmodule Profile do
     use Ash.Resource,
       data_layer: :embedded
