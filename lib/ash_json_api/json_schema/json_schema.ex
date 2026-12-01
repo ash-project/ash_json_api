@@ -245,17 +245,23 @@ defmodule AshJsonApi.JsonSchema do
     %{
       "description" => "An attributes object for a #{AshJsonApi.Resource.Info.type(resource)}",
       "type" => "object",
-      "required" => required_attributes(resource),
+      "required" => required_fields(resource),
       "properties" => resource_attributes(resource),
       "additionalProperties" => false
     }
-    |> add_null_for_non_required()
+    |> add_null_for_nullable(non_nil_fields(resource))
   end
 
-  defp add_null_for_non_required(%{"required" => required, "properties" => _} = fields) do
+  defp add_null_for_non_required(%{"required" => required} = fields),
+    do: add_null_for_nullable(fields, required)
+
+  defp add_null_for_non_required(v), do: v
+
+  # Wraps every property whose key is not in `non_nil` in `anyOf: [null, ...]`.
+  defp add_null_for_nullable(%{"properties" => _} = fields, non_nil) do
     Map.update!(fields, "properties", fn properties ->
       Enum.reduce(properties, %{}, fn {key, value}, acc ->
-        if Enum.member?(required, key) do
+        if Enum.member?(non_nil, key) do
           Map.put(acc, key, value)
         else
           new_value =
@@ -278,14 +284,44 @@ defmodule AshJsonApi.JsonSchema do
     end)
   end
 
-  defp add_null_for_non_required(v), do: v
+  defp add_null_for_nullable(v, _), do: v
 
-  defp required_attributes(resource) do
+  @doc false
+  # The JSON keys of the public fields (attributes, calculations and aggregates)
+  # that are never `null` when they appear in a response. This decides
+  # nullability, and is independent of whether the field appears at all.
+  def non_nil_fields(resource) do
+    aggregates =
+      resource
+      |> Ash.Resource.Info.public_aggregates()
+      |> Enum.map(
+        &%{name: &1.name, allow_nil?: is_nil(Ash.Query.Aggregate.default_value(&1.kind))}
+      )
+
     resource
     |> Ash.Resource.Info.public_attributes()
-    |> filter_shown_fields(resource)
+    |> Enum.concat(Ash.Resource.Info.public_calculations(resource))
+    |> Enum.concat(aggregates)
+    |> Enum.filter(&AshJsonApi.Resource.Info.show_field?(resource, &1.name))
     |> Enum.reject(&(&1.allow_nil? || AshJsonApi.Resource.only_primary_key?(resource, &1.name)))
     |> Enum.map(&AshJsonApi.Resource.Info.field_to_json_key(resource, &1.name))
+  end
+
+  @doc false
+  # The JSON keys of the non-nil fields that a response always contains: those
+  # returned when the request does not name its fields. That is `fields` (a
+  # route's `default_fields`), else the resource's `default_fields`, else its
+  # public attributes. Calculations and aggregates outside of those are only
+  # present when requested with `fields[type]`.
+  def required_fields(resource, fields \\ nil) do
+    default_keys =
+      (fields || AshJsonApi.Resource.Info.default_fields(resource) ||
+         Enum.map(Ash.Resource.Info.public_attributes(resource), & &1.name))
+      |> Enum.map(&AshJsonApi.Resource.Info.field_to_json_key(resource, &1))
+
+    resource
+    |> non_nil_fields()
+    |> Enum.filter(&(&1 in default_keys))
   end
 
   defp resource_attributes(resource) do
@@ -505,9 +541,9 @@ defmodule AshJsonApi.JsonSchema do
         %{
           "type" => "object",
           "properties" => resource_attributes(type),
-          "required" => required_attributes(type)
+          "required" => required_fields(type)
         }
-        |> add_null_for_non_required()
+        |> add_null_for_nullable(non_nil_fields(type))
 
       Ash.Type.NewType.new_type?(type) ->
         new_constraints = Ash.Type.NewType.constraints(type, constraints)
