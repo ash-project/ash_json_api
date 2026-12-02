@@ -1117,6 +1117,7 @@ defmodule AshJsonApi.JsonSchema do
       end
 
     arguments
+    |> Enum.filter(& &1.public?)
     |> without_path_arguments(resource, action, route)
     |> Enum.reduce(attributes, fn argument, attributes ->
       Map.put(
