@@ -402,8 +402,15 @@ defmodule AshJsonApi.Serializer do
       %{after: nil, before: nil, more?: false} ->
         Map.put(links, :next, nil)
 
-      # Pagination forward with after, but no more results
-      %{results: [], after: _, before: nil, more?: false} ->
+      # Pagination backward with before, and nothing is before the cursor:
+      # the next link goes back to the page after that cursor
+      %{results: [], after: nil, before: before} when not is_nil(before) ->
+        paginator = %{paginator | after: before, before: nil}
+
+        Map.put(links, :next, build_link(uri, query, paginator))
+
+      # Pagination forward with after, and nothing is after the cursor
+      %{results: []} ->
         Map.put(links, :next, nil)
 
       # Pagination forward with after, there are results
@@ -452,8 +459,18 @@ defmodule AshJsonApi.Serializer do
       %{before: nil, after: nil} ->
         Map.put(links, :prev, nil)
 
-      # When paginating with before, and there are no results, prev is nil
-      %{results: [], before: _, after: nil} ->
+      # Pagination forward with after, and nothing is after the cursor:
+      # the previous link goes back to the page before that cursor
+      %{results: [], before: nil, after: after_cursor} ->
+        paginator =
+          paginator
+          |> Map.put(:before, after_cursor)
+          |> Map.put(:after, nil)
+
+        Map.put(links, :prev, build_link(uri, query, paginator))
+
+      # Pagination backward with before, and nothing is before the cursor
+      %{results: []} ->
         Map.put(links, :prev, nil)
 
       # If there are results and paginating with before,
@@ -776,7 +793,23 @@ defmodule AshJsonApi.Serializer do
       %{after: nil, before: nil, more?: false} ->
         Map.put(links, "next", nil)
 
-      %{results: [], after: _, before: nil, more?: false} ->
+      %{results: [], after: nil, before: before} when not is_nil(before) ->
+        next_page = %{page | after: before, before: nil}
+
+        new_query =
+          query
+          |> put_relationship_page_params(next_page, relationship_name)
+          |> Conn.Query.encode()
+
+        next_url =
+          uri
+          |> put_query(new_query)
+          |> URI.to_string()
+          |> encode_link()
+
+        Map.put(links, "next", next_url)
+
+      %{results: []} ->
         Map.put(links, "next", nil)
 
       %{results: results, after: _, before: nil, more?: true} ->
@@ -845,7 +878,26 @@ defmodule AshJsonApi.Serializer do
       %{before: nil, after: nil} ->
         Map.put(links, "prev", nil)
 
-      %{results: [], before: _, after: nil} ->
+      %{results: [], before: nil, after: after_cursor} ->
+        prev_page =
+          page
+          |> Map.put(:before, after_cursor)
+          |> Map.put(:after, nil)
+
+        new_query =
+          query
+          |> put_relationship_page_params(prev_page, relationship_name)
+          |> Conn.Query.encode()
+
+        prev_url =
+          uri
+          |> put_query(new_query)
+          |> URI.to_string()
+          |> encode_link()
+
+        Map.put(links, "prev", prev_url)
+
+      %{results: []} ->
         Map.put(links, "prev", nil)
 
       %{results: results, more?: true, after: nil} ->
