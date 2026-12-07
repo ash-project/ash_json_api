@@ -244,6 +244,66 @@ defmodule Test.Acceptance.PaginatedRelationshipsTest do
       assert String.contains?(comments_rel["links"]["prev"], "included_page[comments][offset]=2")
     end
 
+    test "paginate included comments after the last comment", %{post: post} do
+      # All 10 comments of the setup belong to `post`
+      {:ok, %{results: comments}} = Ash.read(Comment, page: [limit: 10])
+      cursor = List.last(comments).__metadata__.keyset
+
+      response =
+        Domain
+        |> get(
+          "/posts/#{post.id}?include=comments&included_page[comments][limit]=5&included_page[comments][after]=#{URI.encode_www_form(cursor)}",
+          status: 200
+        )
+
+      comments_rel = response.resp_body["data"]["relationships"]["comments"]
+      assert comments_rel["data"] == []
+      assert comments_rel["links"]["next"] == nil
+
+      # The prev link goes back to the page before the cursor of the request
+      "http://www.example.com" <> prev = comments_rel["links"]["prev"]
+
+      assert String.contains?(
+               prev,
+               "included_page[comments][before]=#{URI.encode_www_form(cursor)}"
+             )
+
+      refute String.contains?(prev, "included_page[comments][after]")
+
+      previous = get(Domain, prev, status: 200).resp_body["data"]["relationships"]["comments"]
+      assert length(previous["data"]) == 5
+    end
+
+    test "paginate included comments before the first comment", %{post: post} do
+      # All 10 comments of the setup belong to `post`
+      {:ok, %{results: comments}} = Ash.read(Comment, page: [limit: 10])
+      cursor = List.first(comments).__metadata__.keyset
+
+      response =
+        Domain
+        |> get(
+          "/posts/#{post.id}?include=comments&included_page[comments][limit]=5&included_page[comments][before]=#{URI.encode_www_form(cursor)}",
+          status: 200
+        )
+
+      comments_rel = response.resp_body["data"]["relationships"]["comments"]
+      assert comments_rel["data"] == []
+      assert comments_rel["links"]["prev"] == nil
+
+      # The next link goes back to the page after the cursor of the request
+      "http://www.example.com" <> next = comments_rel["links"]["next"]
+
+      assert String.contains?(
+               next,
+               "included_page[comments][after]=#{URI.encode_www_form(cursor)}"
+             )
+
+      refute String.contains?(next, "included_page[comments][before]")
+
+      following = get(Domain, next, status: 200).resp_body["data"]["relationships"]["comments"]
+      assert length(following["data"]) == 5
+    end
+
     test "pagination links with count include last link", %{post: post} do
       response =
         Domain

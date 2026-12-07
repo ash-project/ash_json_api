@@ -534,12 +534,13 @@ defmodule Test.Acceptance.PatchTest do
           %{
             data: %{attributes: %{email: "should_not_work@test.com"}}
           },
-          status: 422
+          status: 400
         )
 
-      assert Enum.any?(response.resp_body["errors"], fn error ->
-               error["code"] == "no_such_input"
-             end)
+      assert [%{"code" => "invalid_body", "source" => %{"pointer" => "/data/attributes/email"}}] =
+               response.resp_body["errors"]
+
+      refute Ash.get!(Post, post.id).email == "should_not_work@test.com"
     end
 
     @tag :attributes
