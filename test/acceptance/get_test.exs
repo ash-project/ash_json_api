@@ -12,7 +12,7 @@ defmodule Test.Acceptance.GetTest do
       fields: [],
       class: :invalid
 
-    def message(_), do: "ruh roh"
+    def message(_), do: "Error: Not available"
 
     defimpl AshJsonApi.ToJsonApiError do
       def to_json_api_error(_error) do
@@ -34,7 +34,7 @@ defmodule Test.Acceptance.GetTest do
       fields: [],
       class: :forbidden
 
-    def message(_), do: "ruh roh, forbidden"
+    def message(_), do: "Error: Forbidden"
 
     defimpl AshJsonApi.ToJsonApiError do
       def to_json_api_error(error) do
@@ -213,7 +213,7 @@ defmodule Test.Acceptance.GetTest do
       |> get("/posts/with_forbidden_error/#{id}", status: 403)
       |> assert_has_error(%{
         "code" => "custom_forbidden",
-        "detail" => "ruh roh, forbidden",
+        "detail" => "Error: Forbidden",
         "title" => "Custom Forbidden"
       })
     end
