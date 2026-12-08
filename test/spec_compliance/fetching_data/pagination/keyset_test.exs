@@ -444,6 +444,80 @@ defmodule AshJsonApiTest.FetchingData.Pagination.Keyset do
       })
     end
 
+    test "[After] when there are no results after the cursor, next is nil and prev goes back before the cursor" do
+      # Read all 15 posts, then page after the last one
+      # 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+      # ----------------------------------|
+
+      page_size = 5
+
+      {:ok, %Ash.Page.Keyset{} = keyset} =
+        Ash.read(Ash.Query.sort(Post, inserted_at: :desc), page: [limit: 15])
+
+      cursor_at_post_15 = List.last(keyset.results).__metadata__.keyset
+
+      encoded_query_params =
+        URI.encode_query(%{
+          "sort" => "-inserted_at",
+          "page[after]" => cursor_at_post_15
+        })
+
+      conn = get(Domain, "/posts?#{encoded_query_params}", status: 200)
+
+      assert %{"data" => []} = conn.resp_body
+
+      assert_equal_links(conn, %{
+        "first" => "http://www.example.com/posts?page[limit]=#{page_size}&sort=-inserted_at",
+        "self" =>
+          "http://www.example.com/posts?#{encode_page_query(%{after: cursor_at_post_15})}&page[limit]=#{page_size}&sort=-inserted_at",
+        "next" => nil,
+        "prev" =>
+          "http://www.example.com/posts?page[limit]=#{page_size}&#{encode_page_query(%{before: cursor_at_post_15})}&sort=-inserted_at"
+      })
+
+      # The prev link is a page a client can read: the five posts before post 15
+      "http://www.example.com" <> prev = conn.resp_body["links"]["prev"]
+      assert %{"data" => posts} = get(Domain, prev, status: 200).resp_body
+      assert length(posts) == page_size
+    end
+
+    test "[Before] when there are no results before the cursor, prev is nil and next goes back after the cursor" do
+      # Read the first post, then page before it
+      # 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+      # |----------------------------------
+
+      page_size = 5
+
+      {:ok, %Ash.Page.Keyset{} = keyset} =
+        Ash.read(Ash.Query.sort(Post, inserted_at: :desc), page: [limit: page_size])
+
+      cursor_at_post_1 = List.first(keyset.results).__metadata__.keyset
+
+      encoded_query_params =
+        URI.encode_query(%{
+          "sort" => "-inserted_at",
+          "page[before]" => cursor_at_post_1
+        })
+
+      conn = get(Domain, "/posts?#{encoded_query_params}", status: 200)
+
+      assert %{"data" => []} = conn.resp_body
+
+      assert_equal_links(conn, %{
+        "first" => "http://www.example.com/posts?page[limit]=#{page_size}&sort=-inserted_at",
+        "self" =>
+          "http://www.example.com/posts?page[limit]=#{page_size}&#{encode_page_query(%{before: cursor_at_post_1})}&sort=-inserted_at",
+        "next" =>
+          "http://www.example.com/posts?#{encode_page_query(%{after: cursor_at_post_1})}&page[limit]=#{page_size}&sort=-inserted_at",
+        "prev" => nil
+      })
+
+      # The next link is a page a client can read: the five posts after post 1
+      "http://www.example.com" <> next = conn.resp_body["links"]["next"]
+      assert %{"data" => posts} = get(Domain, next, status: 200).resp_body
+      assert length(posts) == page_size
+    end
+
     test "when count is true page[count] is present in links" do
       # Read first 5 posts
       # 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
