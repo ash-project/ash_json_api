@@ -12,7 +12,7 @@ defmodule Test.Acceptance.GetTest do
       fields: [],
       class: :invalid
 
-    def message(_), do: "ruh roh"
+    def message(_), do: "Error: Not available"
 
     defimpl AshJsonApi.ToJsonApiError do
       def to_json_api_error(_error) do
@@ -22,6 +22,28 @@ defmodule Test.Acceptance.GetTest do
           code: "not_available",
           title: "not_available",
           detail: "Not available"
+        }
+      end
+    end
+  end
+
+  defmodule CustomForbiddenError do
+    use Ash.Error.Exception
+
+    use Splode.Error,
+      fields: [],
+      class: :forbidden
+
+    def message(_), do: "Error: Forbidden"
+
+    defimpl AshJsonApi.ToJsonApiError do
+      def to_json_api_error(error) do
+        %AshJsonApi.Error{
+          id: Ash.UUID.generate(),
+          status_code: 403,
+          code: "custom_forbidden",
+          title: "Custom Forbidden",
+          detail: Exception.message(error)
         }
       end
     end
@@ -65,6 +87,7 @@ defmodule Test.Acceptance.GetTest do
 
         get(:by_name, route: "/by_name/:name")
         get(:with_error, route: "/with_error/:id")
+        get(:with_forbidden_error, route: "/with_forbidden_error/:id")
         get(:fake, route: "/fake", default_fields: [:name, :profile, :tag, :name_twice])
 
         index(:read)
@@ -78,6 +101,12 @@ defmodule Test.Acceptance.GetTest do
       read :with_error do
         prepare(fn query, _ ->
           Ash.Query.add_error(query, CustomError.exception([]))
+        end)
+      end
+
+      read :with_forbidden_error do
+        prepare(fn query, _ ->
+          Ash.Query.add_error(query, CustomForbiddenError.exception([]))
         end)
       end
 
@@ -174,6 +203,18 @@ defmodule Test.Acceptance.GetTest do
         "code" => "not_available",
         "detail" => "Not available",
         "title" => "not_available"
+      })
+    end
+
+    test "custom forbidden errors are rendered according to `ToJsonApiError`" do
+      id = Ecto.UUID.generate()
+
+      Domain
+      |> get("/posts/with_forbidden_error/#{id}", status: 403)
+      |> assert_has_error(%{
+        "code" => "custom_forbidden",
+        "detail" => "Error: Forbidden",
+        "title" => "Custom Forbidden"
       })
     end
   end
