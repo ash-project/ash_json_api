@@ -149,7 +149,7 @@ defmodule AshJsonApi.MixProject do
       {:ash, ash_version("~> 3.37 and >= 3.37.1")},
       {:spark, ">= 2.2.10"},
       {:igniter, "~> 0.3 and >= 0.3.58", optional: true},
-      {:plug, "~> 1.11"},
+      {:plug, "~> 1.20 and >= 1.20.5"},
       {:jason, "~> 1.1"},
       {:phoenix, "~> 1.6"},
       {:json_xema, "~> 0.4"},
