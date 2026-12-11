@@ -79,7 +79,9 @@ defmodule AshJsonApi.Plug.Parser do
            | nil
            | [json_node()]
            | %{optional(String.t()) => json_node()}
-  @typep part_acc() :: {:ok, json_node(), Plug.Conn.Query.decoder(), Plug.Conn.t()}
+  @typep part_acc() :: {json_node(), Plug.Conn.Query.decoder(), json_opts :: term()}
+
+  @json_opts_key :ash_json_api_json_opts
 
   @doc false
   @impl Plug.Parsers
@@ -90,7 +92,8 @@ defmodule AshJsonApi.Plug.Parser do
       |> JSON.init()
 
     opts
-    |> Keyword.put_new(:multipart_to_params, {__MODULE__, :multipart_to_params, [json_opts]})
+    |> Keyword.put_new(:multipart_to_params, __MODULE__)
+    |> Keyword.put(@json_opts_key, json_opts)
     |> MULTIPART.init()
   end
 
@@ -112,69 +115,53 @@ defmodule AshJsonApi.Plug.Parser do
   def read_part(%Plug.Conn{private: %{__MODULE__ => part}} = conn, _opts),
     do: {:ok, part, %Plug.Conn{conn | private: Map.delete(conn.private, __MODULE__)}}
 
+  # The `:multipart_to_params` callbacks of `Plug.Parsers.MULTIPART`.
+
   @doc false
-  def multipart_to_params(parts, conn, json_opts) do
-    parts
-    |> Enum.reverse()
-    |> Enum.reduce_while(
-      {:ok, %{}, Plug.Conn.Query.decode_init(), conn},
-      &reduce_part(&1, &2, json_opts)
-    )
-    |> case do
-      {:ok, data, acc, conn} ->
-        {:ok, %{"data" => integrate_uploads(data, Plug.Conn.Query.decode_done(acc))}, conn}
+  @spec decode_init(opts :: Keyword.t()) :: part_acc()
+  def decode_init(opts),
+    do: {%{}, Plug.Conn.Query.decode_init(opts), Keyword.fetch!(opts, @json_opts_key)}
 
-      {:error, reason} ->
-        {:error, reason}
-    end
-  end
+  @doc false
+  @spec decode_each(
+          part ::
+            {name :: String.t() | nil, headers :: Plug.Conn.headers(),
+             body :: binary() | Plug.Upload.t()},
+          part_acc :: part_acc()
+        ) :: part_acc()
+  def decode_each(part, acc), do: decode_part(part, acc, false)
 
-  @spec reduce_part(
-          part :: {name :: String.t(), headers :: Plug.Conn.headers(), body :: Plug.Upload.t()},
-          part_acc :: part_acc(),
-          json_opts :: term(),
-          force_generic :: boolean()
-        ) :: {:cont, part_acc()} | {:halt, {:error, term()}}
-  defp reduce_part(part, acc, json_opts, force_generic \\ false)
+  @doc false
+  @spec decode_done(part_acc :: part_acc()) :: %{String.t() => json_node()}
+  def decode_done({data, query_acc, _json_opts}),
+    do: %{"data" => integrate_uploads(data, Plug.Conn.Query.decode_done(query_acc))}
 
   # sobelow_skip ["Traversal.FileModule"]
-  defp reduce_part(
-         {"data", part_headers, %Plug.Upload{path: path} = body},
-         {:ok, data, acc, conn},
-         json_opts,
+  defp decode_part(
+         {"data", part_headers, %Plug.Upload{path: path}} = part,
+         {data, query_acc, json_opts} = acc,
          false
        )
        when data == %{} do
-    %Plug.Conn{} = conn
-
     with {:ok, type, subtype, _params} <- extract_part_type(part_headers),
-         {:ok, content} <- File.read(path),
-         {:ok, data, conn} <-
-           JSON.parse(
-             %{conn | private: Map.put(conn.private, __MODULE__, content)},
-             type,
-             subtype,
-             part_headers,
-             json_opts
-           ) do
-      {:cont, {:ok, data, acc, conn}}
+         content = File.read!(path),
+         conn = %Plug.Conn{private: %{__MODULE__ => content}},
+         {:ok, data, _conn} <- JSON.parse(conn, type, subtype, part_headers, json_opts) do
+      {data, query_acc, json_opts}
     else
-      {:error, :invalid_mime_type} ->
-        reduce_part({"data", part_headers, body}, {:ok, data, acc, conn}, json_opts, true)
+      {:error, reason} when reason in [:invalid_mime_type, :no_content_type] ->
+        decode_part(part, acc, true)
 
-      {:error, :no_content_type} ->
-        reduce_part({"data", part_headers, body}, {:ok, data, acc, conn}, json_opts, true)
+      {:next, _conn} ->
+        decode_part(part, acc, true)
 
-      {:next, conn} ->
-        reduce_part({"data", part_headers, body}, {:ok, data, acc, conn}, json_opts, true)
-
-      {:error, reason} ->
-        {:halt, {:error, reason}}
+      {:error, :too_large, _conn} ->
+        raise Plug.Parsers.RequestTooLargeError
     end
   end
 
-  defp reduce_part({name, _headers, body}, {:ok, data, acc, conn}, _json_opts, _force_generic),
-    do: {:cont, {:ok, data, Plug.Conn.Query.decode_each({name, body}, acc), conn}}
+  defp decode_part(part, {data, query_acc, json_opts}, _force_generic),
+    do: {data, Plug.Conn.Query.decode_each(part, query_acc), json_opts}
 
   @spec extract_part_type(part_headers :: Plug.Conn.headers()) ::
           {:ok, type :: binary(), subtype :: binary(), params :: Plug.Conn.Utils.params()}
