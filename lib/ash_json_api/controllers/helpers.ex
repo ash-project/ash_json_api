@@ -900,6 +900,14 @@ defmodule AshJsonApi.Controllers.Helpers do
     end)
   end
 
+  defp filter_input(query, filter) when filter in [nil, %{}], do: query
+
+  defp filter_input(query, filter) do
+    Ash.Query.filter_input(query, filter,
+      ref_transformer: AshJsonApi.Resource.Info.filter_ref_transformer()
+    )
+  end
+
   def fetch_related(request, through_resource \\ nil) do
     relationship =
       Ash.Resource.Info.public_relationship(
@@ -914,7 +922,7 @@ defmodule AshJsonApi.Controllers.Helpers do
     destination_query =
       relationship.destination
       |> Ash.Query.new()
-      |> Ash.Query.filter(^request.filter)
+      |> filter_input(request.filter)
       |> Ash.Query.sort(sort)
       |> Ash.Query.load(request.includes_keyword)
       |> Ash.Query.load(fields(request, request.resource))
