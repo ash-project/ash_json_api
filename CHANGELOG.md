@@ -11,6 +11,63 @@ See [Conventional Commits](Https://conventionalcommits.org) for commit guideline
 
 <!-- changelog -->
 
+## [v1.9.0](https://github.com/ash-project/ash_json_api/compare/v1.8.0...v1.9.0) (2026-12-26)
+
+
+
+
+### Features:
+
+* include union tag in serialized output and add OpenAPI discriminator (#477) by kenzie04132 [(#477)](https://github.com/ash-project/ash_json_api/pull/477)
+
+### Bug Fixes:
+
+* [security] treat the filter on related and relationship routes as user input ([CVE-2026-154051](https://cna.erlef.org/cves/CVE-2026-154051.html), [GHSA-6f3x-5xr2-7x23](https://github.com/ash-project/ash_json_api/security/advisories/GHSA-6f3x-5xr2-7x23)) by [@zachdaniel](https://github.com/zachdaniel)
+
+* pass a module as the parser's :multipart_to_params (#501) by grempe [(#501)](https://github.com/ash-project/ash_json_api/pull/501)
+
+* handle empty keyset pages when building pagination links, fixes #492 by [@zachdaniel](https://github.com/zachdaniel)
+
+* leave private arguments out of the JSON schema for request bodies (#498) by grempe [(#498)](https://github.com/ash-project/ash_json_api/pull/498)
+
+* honor `derive_sort? false` on resources, fixes #494 by [@zachdaniel](https://github.com/zachdaniel)
+
+* stop conflating nullability and required by [@zachdaniel](https://github.com/zachdaniel)
+
+* pass delete route query_params to destroy actions (#491) by deep-c [(#491)](https://github.com/ash-project/ash_json_api/pull/491)
+
+* don't crash on forbidden relationships in includes (#490) by diogomrts [(#490)](https://github.com/ash-project/ash_json_api/pull/490)
+
+* allow client provided ids on creation (#486) by jmac03
+
+* allow DELETE routes to run update actions (#460) by Jared Rice [(#460)](https://github.com/ash-project/ash_json_api/pull/460)
+
+* document array query arguments in the bracketed form Plug decodes by [@zachdaniel](https://github.com/zachdaniel)
+
+* document type constraints in OpenAPI schemas by [@zachdaniel](https://github.com/zachdaniel)
+
+* don't emit an empty included for always_include_linkage alone by [@zachdaniel](https://github.com/zachdaniel)
+
+* omit the OpenAPI requestBody for post routes that take no body input by [@zachdaniel](https://github.com/zachdaniel)
+
+* apply field_names to the OpenAPI fields parameter example by [@zachdaniel](https://github.com/zachdaniel)
+
+* Fix Elixir 1.20 / Erlang 29 compiler warnings (#479) by kenzie04132 [(#479)](https://github.com/ash-project/ash_json_api/pull/479)
+
+* describe top-level links and jsonapi in OpenAPI responses (#476) by xantrac [(#476)](https://github.com/ash-project/ash_json_api/pull/476)
+
+* include metadata schema in Open API spec (#474) by mossygrave [(#474)](https://github.com/ash-project/ash_json_api/pull/474)
+
+* don't require open_api_spex to handle write requests by [@zachdaniel](https://github.com/zachdaniel)
+
+* support require_attributes declaration properly by [@zachdaniel](https://github.com/zachdaniel)
+
+* wrap OpenAPI errors response schema in an object (#468) by Lê Văn Xuân Hoàn [(#468)](https://github.com/ash-project/ash_json_api/pull/468)
+
+* reject hidden fields in derived filters (#466) by diogomrts [(#466)](https://github.com/ash-project/ash_json_api/pull/466)
+
+* thread the OpenAPI accumulator through a route's default_fields schema (#465) by Daniel Gollings [(#465)](https://github.com/ash-project/ash_json_api/pull/465)
+
 ## [v1.8.0](https://github.com/ash-project/ash_json_api/compare/v1.7.1...v1.8.0) (2026-10-25)
 
 
